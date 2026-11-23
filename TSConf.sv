@@ -25,7 +25,6 @@ module emu
 );
 
 assign ADC_BUS     = 'Z;
-assign USER_OUT    = '1;
 assign VGA_F1      = 0;
 assign UART_RTS    = 0;
 assign UART_DTR    = 0;
@@ -87,6 +86,19 @@ localparam CONF_STR = {
 	"O5,PSG panning,ABC,ACB;",
 	"O6,Audio Boost,On,Off;",
 	"-;",
+	"P3,MT32-pi;",
+	"P3O[64],Use MT32-pi,Yes,No;",
+	"P3O[66:65],Show Info,No,Yes,LCD-On,LCD-Auto;",
+	"P3O[68:67],LCD Type,Auto,SSD1306,SH1106,HD44780;",
+	"P3O[70:69],HD44780 Size,20x4,16x2,20x2,16x4;",
+	"P3-;",
+	"P3-,Default Config:;",
+	"P3O[73:71],Synth,Munt,FluidSynth,EmuSC,Nuked SC-55,MU50;",
+	"P3O[75:74],Munt ROM,MT-32 v1,MT-32 v2,CM-32L;",
+	"P3O[79:76],SoundFont,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15;",
+	"P3-;",
+	"P3T[80],Reset Hanging Notes;",
+	"-;",
 	"OE,CPU Type,CMOS,NMOS;",
 	"P1,NVRAM;",
 	"P1o56,CPU Speed (MHz),3.5,7,14;",
@@ -105,6 +117,30 @@ localparam CONF_STR = {
 	"P1T7,Apply;",
 	"-;",
 	"R0,Reset;",
+	"I,",
+	"MT32-pi: SoundFont #0,",
+	"MT32-pi: SoundFont #1,",
+	"MT32-pi: SoundFont #2,",
+	"MT32-pi: SoundFont #3,",
+	"MT32-pi: SoundFont #4,",
+	"MT32-pi: SoundFont #5,",
+	"MT32-pi: SoundFont #6,",
+	"MT32-pi: SoundFont #7,",
+	"MT32-pi: SoundFont #8,",
+	"MT32-pi: SoundFont #9,",
+	"MT32-pi: SoundFont #10,",
+	"MT32-pi: SoundFont #11,",
+	"MT32-pi: SoundFont #12,",
+	"MT32-pi: SoundFont #13,",
+	"MT32-pi: SoundFont #14,",
+	"MT32-pi: SoundFont #15,",
+	"MT32-pi: MT-32 v1,",
+	"MT32-pi: MT-32 v2,",
+	"MT32-pi: CM-32L,",
+	"MT32-pi: Unknown mode,",
+	"MT32-pi: EmuSC,",
+	"MT32-pi: Nuked SC-55,",
+	"MT32-pi: MU50;",
 	"J,Fire 1,Fire 2,Fire 3,Fire 4;",
 	"jn,A,B,X,Y;",
 	"jp,B,A,Y,X;",
@@ -131,6 +167,9 @@ always @(posedge CLK_VIDEO) begin
 end
 
 wire vga_de;
+wire [7:0] vm_r, vm_g, vm_b;
+wire vm_vs;
+wire mt32_lcd_pix;
 video_freak video_freak
 (
 	.*,
@@ -199,6 +238,9 @@ wire img_readonly;
 wire [63:0] img_size;
 wire [64:0] RTC;
 
+wire        mt32_info_req;        // OSD info message: the MT32-pi mode changed (below)
+wire  [7:0] mt32_info_val;
+
 wire ioctl_wr;
 wire [26:0] ioctl_addr;
 wire [7:0] ioctl_dout;
@@ -216,6 +258,8 @@ hps_io #(.CONF_STR(CONF_STR), .VDNUM(2)) hps_io
 	.status(status),
 	.uart_mode(uart_mode),
 	.status_menumask({15'd0,en270p}),
+	.info_req(mt32_info_req),
+	.info(mt32_info_val),
 	.forced_scandoubler(forced_scandoubler),
 	.gamma_bus(gamma_bus),
 
@@ -458,12 +502,134 @@ tsconf tsconf
 	.cmos_wr(nvram_cmos_wr)
 );
 
-assign AUDIO_L = sound_l;
-assign AUDIO_R = sound_r;
+///////////////////   MT32-pi (USER port) and MidiLink   ///////////////////
+
+// The machine's MIDI out goes two ways: the HPS UART for MidiLink (OSD UART mode = MIDI) and an
+// mt32-pi on the USER port (sys/mt32pi.sv; its I2S audio is mixed into AUDIO_L/R by
+// rtl/sound/mt32_mix.sv). "Use MT32-pi: No" silences the USER-port Pi only, never MidiLink.
+wire [6:0]  mt32_user_out;
+wire [15:0] mt32_i2s_l, mt32_i2s_r;
+wire        mt32_available, midi_tx_to_pi, midi_line;
+wire [7:0]  mt32_mode, mt32_rom, mt32_sf;
+wire        mt32_newmode, mt32_lcd_en, mt32_lcd_update;
+wire signed [15:0] mix_l, mix_r;
+
+// "Reset Hanging Notes" (status[80], a button) resets the mt32pi link, which makes the Pi drop its notes
+wire        mt32_rst = RESET | status[0] | status[80];
+// OSD Synth item order (Munt first) -> the module's encoding: 0 FluidSynth, 1 Munt, 2 EmuSC,
+// 3 Nuked SC-55, 4 MU50 (the last three need the ckeisc/mt32-pi firmware; a stock Pi plays FluidSynth)
+wire  [2:0] mt32_synth_req = (status[73:71] == 3'd0) ? 3'd1 :
+                             (status[73:71] == 3'd1) ? 3'd0 : status[73:71];
+
+mt32pi u_mt32pi (
+	.CLK_AUDIO(CLK_AUDIO),
+	.CLK_VIDEO(CLK_VIDEO),
+	.CE_PIXEL(CE_PIXEL),
+	.VGA_VS(vm_vs),
+	.VGA_DE(vga_de),
+	.USER_IN(USER_IN),
+	.USER_OUT(mt32_user_out),
+
+	.reset(mt32_rst),
+	.midi_tx(midi_tx_to_pi),
+	.midi_rx(),
+
+	.mt32_i2s_l(mt32_i2s_l),
+	.mt32_i2s_r(mt32_i2s_r),
+	.mt32_available(mt32_available),
+
+	.mt32_synth_req(mt32_synth_req),
+	.mt32_rom_req(status[75:74]),
+	.mt32_sf_req({12'd0, status[79:76]}),
+	.mt32_lcd_type(status[68:67]),
+	.mt32_hd_size(status[70:69]),
+
+	.mt32_mode(mt32_mode),
+	.mt32_rom(mt32_rom),
+	.mt32_sf(mt32_sf),
+	.mt32_newmode(mt32_newmode),
+	.mt32_lcd_en(mt32_lcd_en),
+	.mt32_lcd_pix(mt32_lcd_pix),
+	.mt32_lcd_update(mt32_lcd_update)
+);
+
+// OSD info message ("Show Info: Yes"): which SoundFont / Munt ROM / engine the Pi switched to; the
+// index is the 1-based `I,` string of CONF_STR
+reg       mt32_newmode_d = 1'b0;
+reg       mt32_info_req_r = 1'b0;
+reg [7:0] mt32_info_disp = 8'd0;
+always @(posedge clk_sys) begin
+	mt32_newmode_d <= mt32_newmode;
+	mt32_info_req_r <= (mt32_newmode_d ^ mt32_newmode) && (status[66:65] == 2'd1);
+
+	mt32_info_disp <= (mt32_mode == 8'hA2) ? (8'd1 + {4'd0, mt32_sf[3:0]}) :
+	                  (mt32_mode == 8'hA1 && mt32_rom == 8'd0) ? 8'd17 :
+	                  (mt32_mode == 8'hA1 && mt32_rom == 8'd1) ? 8'd18 :
+	                  (mt32_mode == 8'hA1 && mt32_rom == 8'd2) ? 8'd19 :
+	                  (mt32_mode == 8'hA3) ? 8'd21 :
+	                  (mt32_mode == 8'hA4) ? 8'd22 :
+	                  (mt32_mode == 8'hA5) ? 8'd23 : 8'd20;
+
+	if (mt32_rst) begin
+		mt32_newmode_d <= mt32_newmode;
+		mt32_info_req_r <= 1'b0;
+	end
+end
+assign mt32_info_req = mt32_info_req_r;
+assign mt32_info_val = mt32_info_disp;
+
+// The Pi's LCD over the video: "LCD-On" always, "LCD-Auto" for 2 s after each LCD update
+reg [31:0] mt32_lcd_timeout = 32'd0;
+reg        mt32_lcd_update_d = 1'b0;
+reg        mt32_lcd_on = 1'b0;
+always @(posedge clk_sys) begin
+	mt32_lcd_update_d <= mt32_lcd_update;
+
+	if (mt32_rst) begin
+		mt32_lcd_timeout <= 32'd0;
+		mt32_lcd_update_d <= mt32_lcd_update;
+		mt32_lcd_on <= 1'b0;
+	end
+	else begin
+		if (mt32_lcd_timeout != 0) mt32_lcd_timeout <= mt32_lcd_timeout - 1'd1;
+
+		if (status[66:65] == 2'd2) mt32_lcd_on <= 1'b1;
+		else if (status[66:65] != 2'd3) mt32_lcd_on <= 1'b0;
+		else begin
+			if (mt32_lcd_timeout == 0) mt32_lcd_on <= 1'b0;
+			if (mt32_lcd_update_d ^ mt32_lcd_update) begin
+				mt32_lcd_on <= 1'b1;
+				mt32_lcd_timeout <= 32'd168_000_000;   // 2 s of clk_sys (84 MHz)
+			end
+		end
+	end
+end
+assign mt32_lcd = mt32_lcd_on & mt32_lcd_en;
+
+mt32_mix u_mt32_mix (
+	.clk(CLK_AUDIO),
+	.emu_l(sound_l),
+	.emu_r(sound_r),
+	.pi_l(mt32_i2s_l),
+	.pi_r(mt32_i2s_r),
+	.pi_available(mt32_available),
+	.pi_disable(status[64]),
+	.midi_tx(midi_out),
+	.uart_mode(uart_mode),
+	.audio_l(mix_l),
+	.audio_r(mix_r),
+	.midi_tx_to_pi(midi_tx_to_pi),
+	.uart_txd(midi_line)
+);
+
+assign USER_OUT = mt32_user_out;
+assign AUDIO_L = mix_l;
+assign AUDIO_R = mix_r;
 assign AUDIO_S = 1'b1;
 assign AUDIO_MIX = status[4:3];
 
-assign UART_TXD = (uart_mode == 3) ? midi_out :
+// UART mode MIDI = the MidiLink line (unmuted); the machine's serial port keeps modes 1 and 2
+assign UART_TXD = (uart_mode == 3) ? midi_line :
 	                  (uart_mode == 1 || uart_mode == 2) ? uart_out : 1'b1;
 
 assign DDRAM_CLK      = clk_sys;
@@ -551,13 +717,20 @@ video_mixer #(.GAMMA(1)) video_mixer
 	.VBlank(VBlank_r),
 	.HDMI_FREEZE(HDMI_FREEZE),
 	.freeze_sync(),
-	.VGA_R(VGA_R),
-	.VGA_G(VGA_G),
-	.VGA_B(VGA_B),
-	.VGA_VS(VGA_VS),
+	.VGA_R(vm_r),
+	.VGA_G(vm_g),
+	.VGA_B(vm_b),
+	.VGA_VS(vm_vs),
 	.VGA_HS(VGA_HS),
 	.VGA_DE(vga_de)
 );
+
+// the MT32-pi LCD picture over the video ("Show Info: LCD-On / LCD-Auto"), see below
+assign VGA_VS = vm_vs;
+wire mt32_lcd;
+assign VGA_R = mt32_lcd ? {{2{mt32_lcd_pix}}, vm_r[7:2]} : vm_r;
+assign VGA_G = mt32_lcd ? {{2{mt32_lcd_pix}}, vm_g[7:2]} : vm_g;
+assign VGA_B = mt32_lcd ? {{2{mt32_lcd_pix}}, vm_b[7:2]} : vm_b;
 
 //////////////////   SD   ///////////////////
 wire sdclk;

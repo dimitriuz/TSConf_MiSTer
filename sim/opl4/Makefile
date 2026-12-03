@@ -6,8 +6,8 @@ VFLAGS := --cc --exe --build -Wall -Wno-UNUSED -Wno-DECLFILENAME -I$(RTL) -CFLAG
 PCM_SRC := $(RTL)/ps_opl4_pcm.sv $(RTL)/ps_snd_cen.sv
 PCM_DEP := $(PCM_SRC) $(RTL)/ps_opl4_rom.svh $(RTL)/opl4_map.svh
 
-.PHONY: test tb_opl4_pcm clean
-test: tb_opl4_pcm
+.PHONY: test tb_opl4_pcm tb_opl4_ddr clean
+test: tb_opl4_pcm tb_opl4_ddr
 
 tb_opl4_pcm: obj/pcm/Vps_opl4_pcm
 	./$< --vec vectors/opl4.vec
@@ -18,5 +18,12 @@ obj/pcm/Vps_opl4_pcm: tb_opl4_pcm.cpp moon-synth.h $(PCM_DEP)
 	@mkdir -p obj
 	$(VERILATOR) $(VFLAGS) --Mdir obj/pcm --top-module ps_opl4_pcm $(PCM_SRC) $(abspath tb_opl4_pcm.cpp)
 
+tb_opl4_ddr: obj/ddr/Vopl4_ddr
+	./$<
+
+obj/ddr/Vopl4_ddr: tb_opl4_ddr.cpp ddr_model.h $(RTL)/opl4_ddr.sv $(RTL)/opl4_map.svh
+	@mkdir -p obj
+	$(VERILATOR) $(VFLAGS) --Mdir obj/ddr --top-module opl4_ddr $(RTL)/opl4_ddr.sv $(abspath tb_opl4_ddr.cpp)
+
 clean:
-	rm -rf obj
+	$(RM) -r obj

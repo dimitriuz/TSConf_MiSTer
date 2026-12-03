@@ -19,6 +19,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/sound/turbosound.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/sound/saa1099.sv
 set_global_assignment -name VERILOG_FILE rtl/sound/soundrive.v
 set_global_assignment -name QIP_FILE rtl/sound/opl3/opl3.qip
+set_global_assignment -name QIP_FILE rtl/sound/opl4/opl4.qip
 set_global_assignment -name VERILOG_FILE rtl/sound/gs.v
 set_global_assignment -name VERILOG_FILE rtl/sound/gs_top.v
 set_global_assignment -name VERILOG_FILE rtl/sound/mixer.v

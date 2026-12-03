@@ -6,8 +6,8 @@ VFLAGS := --cc --exe --build -Wall -Wno-UNUSED -Wno-DECLFILENAME -I$(RTL) -CFLAG
 PCM_SRC := $(RTL)/ps_opl4_pcm.sv $(RTL)/ps_snd_cen.sv
 PCM_DEP := $(PCM_SRC) $(RTL)/ps_opl4_rom.svh $(RTL)/opl4_map.svh
 
-.PHONY: test tb_opl4_pcm tb_opl4_ddr clean
-test: tb_opl4_pcm tb_opl4_ddr
+.PHONY: test tb_opl4_pcm tb_opl4_ddr tb_opl4_bus clean
+test: tb_opl4_pcm tb_opl4_ddr tb_opl4_bus
 
 tb_opl4_pcm: obj/pcm/Vps_opl4_pcm
 	./$< --vec vectors/opl4.vec
@@ -24,6 +24,13 @@ tb_opl4_ddr: obj/ddr/Vopl4_ddr
 obj/ddr/Vopl4_ddr: tb_opl4_ddr.cpp ddr_model.h $(RTL)/opl4_ddr.sv $(RTL)/opl4_map.svh
 	@mkdir -p obj
 	$(VERILATOR) $(VFLAGS) --Mdir obj/ddr --top-module opl4_ddr $(RTL)/opl4_ddr.sv $(abspath tb_opl4_ddr.cpp)
+
+tb_opl4_bus: obj/bus/Vopl4_bus
+	./$<
+
+obj/bus/Vopl4_bus: tb_opl4_bus.cpp ddr_model.h $(RTL)/opl4_bus.sv
+	@mkdir -p obj
+	$(VERILATOR) $(VFLAGS) --Mdir obj/bus --top-module opl4_bus $(RTL)/opl4_bus.sv $(abspath tb_opl4_bus.cpp)
 
 clean:
 	$(RM) -r obj

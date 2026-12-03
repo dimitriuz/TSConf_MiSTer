@@ -89,6 +89,25 @@ A zip with tens of thousands of files opens in about 10 s on the board and the d
 Install, usage, limits and results: [tools/tsshare/README.md](tools/tsshare/README.md).
 
 
+## MoonSound (OPL4)
+
+The core has the ZXM-MoonSound card (Yamaha YMF278B): FM on ports `#C4`-`#C7`
+(the core's OPL3) and the 24-channel wavetable on `#7E`/`#7F`. It is meant for
+OPL4 VGM playback, for example with the
+[VGMPlay plugin for Wild Commander](https://github.com/demyanenko-d/VGMPLAY.WMF).
+
+- **OSD "MoonSound":** Off by default. With Off the wavetable ports are not
+  decoded and the core behaves as without the card.
+- **Wave ROM:** the 2 MB Yamaha `yrw801` instrument ROM is not included. Put it
+  in `games/TSConf/boot2.rom` (loaded at core start), or load it with the OSD
+  entry "Load MoonSound ROM" (`.rom`/`.bin`). Loading resets the machine.
+- **Without the ROM** the wavetable still works with samples that a program or
+  VGM uploads into the card's 1 MB wave RAM; only the built-in instruments are
+  silent.
+- The wave ROM and wave RAM live in the board's DDR3. The RAM is cleared after
+  every reset and when the card is switched on.
+- `#7F` stays with the floppy controller while the TR-DOS ports are open.
+
 ## PS/2 keyboard mapping
 
 Letters `A`–`Z`, digits `0`–`9`, `Enter`, and `Space` map directly to the corresponding ZX Spectrum keys. The remaining mapped PS/2 keys are:
@@ -150,3 +169,4 @@ The resulting bitstream is written to `output_files/TSConf.rbf`.
 - T80 Z80 HDL implementation
 - [JT12 Yamaha OPN HDL implementation](https://github.com/jotego/jt12)
 - [OPL3 FPGA implementation from ao486_MiSTer](https://github.com/MiSTer-devel/ao486_MiSTer/tree/master/rtl/soc/sound/opl3)
+- OPL4 wavetable engine from the PicoSpeccy for MiSTer core (see `rtl/sound/opl4/UPSTREAM.md`)

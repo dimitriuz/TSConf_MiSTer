@@ -85,6 +85,8 @@ localparam CONF_STR = {
 	"O34,Stereo mix,None,25%,50%,100%;",
 	"O5,PSG panning,ABC,ACB;",
 	"O6,Audio Boost,On,Off;",
+	"O[81],MoonSound,Off,On;",
+	"F2,ROMBIN,Load MoonSound ROM;",
 	"-;",
 	"P3,MT32-pi;",
 	"P3O[64],Use MT32-pi,Yes,No;",
@@ -285,8 +287,14 @@ hps_io #(.CONF_STR(CONF_STR), .VDNUM(2)) hps_io
 	.ioctl_dout(ioctl_dout),
 	.ioctl_download(ioctl_download),
 	.ioctl_index(ioctl_index),
-	.ioctl_wait(1'b0)
+	.ioctl_wait(moon_ld_wait)
 );
+
+// MoonSound wave ROM (yrw801, 2 MB): boot2.rom, or the OSD file entry F2
+wire moon_rom_idx = (ioctl_index == 16'h0080) || (ioctl_index[5:0] == 6'd2);
+wire moon_ld_act  = ioctl_download && moon_rom_idx;
+wire moon_ld_wr   = moon_ld_act && ioctl_wr && (ioctl_addr[26:22] == 5'd0);
+wire moon_ld_wait;
 
 wire mouse_b0 = cfg_mouse_swap ? ps2_mouse[1] : ps2_mouse[0];
 wire mouse_b1 = cfg_mouse_swap ? ps2_mouse[0] : ps2_mouse[1];
@@ -496,6 +504,21 @@ tsconf tsconf
 	.loader_cs_rom_main(ioctl_index == 16'h0000),
 	.loader_cs_rom_gs(ioctl_index == 16'h0040),
 
+	.CFG_MOONSOUND(status[81]),
+	.moon_ld_act(moon_ld_act),
+	.moon_ld_wr(moon_ld_wr),
+	.moon_ld_addr(ioctl_addr[21:0]),
+	.moon_ld_wait(moon_ld_wait),
+	.DDRAM_ADDR(DDRAM_ADDR),
+	.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
+	.DDRAM_BUSY(DDRAM_BUSY),
+	.DDRAM_DOUT(DDRAM_DOUT),
+	.DDRAM_DOUT_READY(DDRAM_DOUT_READY),
+	.DDRAM_RD(DDRAM_RD),
+	.DDRAM_DIN(DDRAM_DIN),
+	.DDRAM_BE(DDRAM_BE),
+	.DDRAM_WE(DDRAM_WE),
+
 	.cmos_addr(nvram_address),
 	.cmos_do(nvram_cmos_data),
 	.cmos_di(nvram_data_out),
@@ -632,13 +655,7 @@ assign AUDIO_MIX = status[4:3];
 assign UART_TXD = (uart_mode == 3) ? midi_line :
 	                  (uart_mode == 1 || uart_mode == 2) ? uart_out : 1'b1;
 
-assign DDRAM_CLK      = clk_sys;
-assign DDRAM_BURSTCNT = 0;
-assign DDRAM_ADDR     = 0;
-assign DDRAM_RD       = 0;
-assign DDRAM_DIN      = 0;
-assign DDRAM_BE       = 0;
-assign DDRAM_WE       = 0;
+assign DDRAM_CLK      = clk_sys;   // the rest comes from tsconf's MoonSound
 
 assign LED_USER = sd_act_v | ioctl_download;
 assign LED_DISK = {1'b1, sd_act_p};

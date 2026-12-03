@@ -101,6 +101,7 @@ module zports
 
   input  wire        dos,
   input  wire        vdos,
+  output wire        dos_gate,       // TR-DOS ports are live: dos || open_vg
   output  wire       vdos_on,
   output  wire       vdos_off,
 
@@ -642,6 +643,7 @@ module zports
   wire [3:0] fddvrt = fddvirt[3:0];
   wire virt_vg = fddvrt[drive_sel_raw];
   assign open_vg = fddvirt[7];
+  assign dos_gate = dos || open_vg;
   assign drive_sel = {drive_sel_raw[1], drive_sel_raw[0] ^ cfg_floppy_swap};
 
   wire vg_wen = (dos || open_vg) && !vdos && !virt_vg;

@@ -24,6 +24,8 @@ module mixer
    input         [7:0] SAA_R,      // 0..255
    input signed [15:0] OPL_L,      // -32768..32767
    input signed [15:0] OPL_R,      // -32768..32767
+   input signed [15:0] OPL4_L,     // -32768..32767, MoonSound wave
+   input signed [15:0] OPL4_R,     // -32768..32767
    input               BEEPER,     // 0..1
    input               TAPE_OUT,   // 0..1
    input               TAPE_IN,    // 0..1
@@ -81,21 +83,23 @@ end
 
 reg signed [20:0] mix_l, mix_r;
 always @(posedge CLK) begin
-   mix_l <=                                                // -261120..648322
+   mix_l <=                                                // -392192..779390
        $signed({3'b0,            psg_l,          6'b0 }) + // 0..97920
        $signed({{3{opn_s[16]}},  opn_s,          1'b0 }) + // -131072..131068
        $signed({{3{gs_l[15]}},   gs_l,           2'b0 }) + // -64512..64008
        $signed({4'b0,            covox_l,        8'b0 }) + // 0..130560
        $signed({4'b0,            SAA_L,          9'b0 }) + // 0..130560
        $signed({{4{OPL_L[15]}},  OPL_L,          1'b0 }) + // -65536..65534
+       $signed({{4{OPL4_L[15]}}, OPL4_L,         1'b0 }) + // -65536..65534
        $signed({6'b0, BEEPER, TAPE_OUT, TAPE_IN, 12'b0}) ; // 0..28672
-   mix_r <=                                                // -261120..648322
+   mix_r <=                                                // -392192..779390
        $signed({3'b0,            psg_r,          6'b0 }) + // 0..97920
        $signed({{3{opn_s[16]}},  opn_s,          1'b0 }) + // -131072..131068
        $signed({{3{gs_r[15]}},   gs_r,           2'b0 }) + // -64512..64008
        $signed({4'b0,            covox_r,        8'b0 }) + // 0..130560
        $signed({4'b0,            SAA_R,          9'b0 }) + // 0..130560
        $signed({{4{OPL_R[15]}},  OPL_R,          1'b0 }) + // -65536..65534
+       $signed({{4{OPL4_R[15]}}, OPL4_R,         1'b0 }) + // -65536..65534
        $signed({6'b0, BEEPER, TAPE_OUT, TAPE_IN, 12'b0}) ; // 0..28672
 end
 

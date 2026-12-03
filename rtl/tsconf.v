@@ -80,6 +80,22 @@ module tsconf
   input         loader_cs_rom_main,
   input         loader_cs_rom_gs,
 
+  // MoonSound (OPL4): OSD switch, wave ROM download, wave memory in DDR3
+  input         CFG_MOONSOUND,
+  input         moon_ld_act,
+  input         moon_ld_wr,
+  input  [21:0] moon_ld_addr,
+  output        moon_ld_wait,
+  output [28:0] DDRAM_ADDR,
+  output  [7:0] DDRAM_BURSTCNT,
+  input         DDRAM_BUSY,
+  input  [63:0] DDRAM_DOUT,
+  input         DDRAM_DOUT_READY,
+  output        DDRAM_RD,
+  output [63:0] DDRAM_DIN,
+  output  [7:0] DDRAM_BE,
+  output        DDRAM_WE,
+
   input   [7:0] cmos_addr,
   input   [7:0] cmos_do,
   output  [7:0] cmos_di,
@@ -88,6 +104,7 @@ module tsconf
 
   wire f0, f1, h0, h1, c0, c1, c2, c3;
   wire rst_n; // global reset
+  wire moon_dos_gate; // from zports, for MoonSound below
   wire genrst;
 
   wire spi_mode;
@@ -843,6 +860,7 @@ module tsconf
 `endif
     .cfg_floppy_swap(cfg_floppy_swap),
     .drive_sel(),
+    .dos_gate(moon_dos_gate),
     .dos(dos),
     .vdos(vdos),
     .vdos_on(vdos_on),
@@ -1288,6 +1306,51 @@ module tsconf
   );
 
 
+  // MoonSound wave half (#7E/#7F, OPL4 status on #C4); the FM half is the
+  // OPL3 above. Runs on clk (84 MHz), of which fclk is a gated copy.
+  wire  [7:0] moon_do;
+  wire        moon_do_en;
+  wire signed [15:0] moon_l;
+  wire signed [15:0] moon_r;
+
+  opl4 #(.CLK_HZ(32'd84000000)) opl4
+  (
+    .clk(clk),
+    .reset(~rst_n),
+    .en(CFG_MOONSOUND),
+    .iorq(iorq),
+    .rd_n(rd_n),
+    .wr_n(wr_n),
+    .a(a[7:0]),
+    .d_in(d),
+    .dos_gate(moon_dos_gate),
+    .opl3_status(opl_do),
+    .opl3_wr(opl_enable && ~wr_n),
+    .opl3_a(a[1:0]),
+    .opl3_d(d),
+    .dout(moon_do),
+    .dout_en(moon_do_en),
+    .wave_en(),
+    .ld_act(moon_ld_act),
+    .ld_wr(moon_ld_wr),
+    .ld_addr(moon_ld_addr),
+    .ld_data(loader_do),
+    .ld_wait(moon_ld_wait),
+    .smp_l(moon_l),
+    .smp_r(moon_r),
+    .smp_stb(),
+    .DDRAM_ADDR(DDRAM_ADDR),
+    .DDRAM_BURSTCNT(DDRAM_BURSTCNT),
+    .DDRAM_BUSY(DDRAM_BUSY),
+    .DDRAM_DOUT(DDRAM_DOUT),
+    .DDRAM_DOUT_READY(DDRAM_DOUT_READY),
+    .DDRAM_RD(DDRAM_RD),
+    .DDRAM_DIN(DDRAM_DIN),
+    .DDRAM_BE(DDRAM_BE),
+    .DDRAM_WE(DDRAM_WE)
+  );
+
+
   // Beeper
   reg [7:0] port_xxfe_reg;
   always @(posedge fclk) if (beeper_wr) port_xxfe_reg <= d;
@@ -1318,6 +1381,8 @@ module tsconf
     .SAA_R(saa_out_r),
     .OPL_L(opl_l),
     .OPL_R(opl_r),
+    .OPL4_L(moon_l),
+    .OPL4_R(moon_r),
     .BEEPER(port_xxfe_reg[4]),
     .TAPE_OUT(port_xxfe_reg[3]),
     .TAPE_IN(TAPE_IN),
@@ -1331,6 +1396,7 @@ module tsconf
       (~mreq_n && ~rd_n)                  ? dout_ram      : // SDRAM
       (gs_sel && ~rd_n)                   ? gs_do_bus     : // General Sound
       (ts_enable && ~rd_n)                ? ts_do         : // TurboSound
+      (moon_do_en)                        ? moon_do       : // MoonSound
       (opl_enable && ~rd_n)               ? opl_do        : // OPL status
       (zifi_dataout && ~rd_n)             ? zifi_do       : // ZiFi
       (ena_ports)                         ? dout_ports    :

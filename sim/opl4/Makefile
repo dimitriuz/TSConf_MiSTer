@@ -6,8 +6,8 @@ VFLAGS := --cc --exe --build -Wall -Wno-UNUSED -Wno-DECLFILENAME -I$(RTL) -CFLAG
 PCM_SRC := $(RTL)/ps_opl4_pcm.sv $(RTL)/ps_snd_cen.sv
 PCM_DEP := $(PCM_SRC) $(RTL)/ps_opl4_rom.svh $(RTL)/opl4_map.svh
 
-.PHONY: test tb_opl4_pcm tb_opl4_ddr tb_opl4_bus clean
-test: tb_opl4_pcm tb_opl4_ddr tb_opl4_bus
+.PHONY: test tb_opl4_pcm tb_opl4_ddr tb_opl4_bus tb_opl4_e2e clean
+test: tb_opl4_pcm tb_opl4_ddr tb_opl4_bus tb_opl4_e2e
 
 tb_opl4_pcm: obj/pcm/Vps_opl4_pcm
 	./$< --vec vectors/opl4.vec
@@ -31,6 +31,15 @@ tb_opl4_bus: obj/bus/Vopl4_bus
 obj/bus/Vopl4_bus: tb_opl4_bus.cpp ddr_model.h $(RTL)/opl4_bus.sv
 	@mkdir -p obj
 	$(VERILATOR) $(VFLAGS) --Mdir obj/bus --top-module opl4_bus $(RTL)/opl4_bus.sv $(abspath tb_opl4_bus.cpp)
+
+E2E_SRC := $(RTL)/opl4.sv $(RTL)/opl4_bus.sv $(RTL)/opl4_ddr.sv $(PCM_SRC)
+
+tb_opl4_e2e: obj/e2e/Vopl4
+	./$<
+
+obj/e2e/Vopl4: tb_opl4_e2e.cpp ddr_model.h $(E2E_SRC) $(PCM_DEP)
+	@mkdir -p obj
+	$(VERILATOR) $(VFLAGS) --Mdir obj/e2e -Wno-VARHIDDEN --top-module opl4 $(E2E_SRC) $(abspath tb_opl4_e2e.cpp)
 
 clean:
 	$(RM) -r obj

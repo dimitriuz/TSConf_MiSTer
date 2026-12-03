@@ -99,6 +99,7 @@ int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
     top = std::make_unique<Vopl4_bus>();
     top->rd_n = 1; top->wr_n = 1; top->opl3_status = 0;
+    top->hold = 0;
     top->reset = 1; idle(4); top->reset = 0; idle(4);
 
     // (a) disabled, or the TR-DOS gate: not our ports
@@ -198,6 +199,10 @@ int main(int argc, char** argv) {
     top->en = 0; idle(2); top->en = 1; idle(2);
     CHECK(in(0x7F).val == 0xFF, "read before NEW2");
     fm(1, 0x05, 0x03);
+
+    // while the card initialises, BUSY is up
+    idle(400); top->hold = 1; CHECK(in(0xC4).val & 1, "hold not busy"); top->hold = 0;
+    CHECK(!(in(0xC4).val & 1), "busy after hold");
 
     // switching the card off forgets NEW2
     top->en = 0; idle(2); top->en = 1; idle(2);

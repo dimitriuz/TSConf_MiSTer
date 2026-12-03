@@ -24,6 +24,7 @@ module opl4_bus (
     input  wire       clk,
     input  wire       reset,
     input  wire       en,            // OSD MoonSound option
+    input  wire       hold,          // the card is initialising: show BUSY
 
     input  wire       iorq,
     input  wire       rd_n,
@@ -93,7 +94,7 @@ reg  [3:0] sync_i;                  // 0 = idle
 reg [21:0] sync_ptr;
 reg  [7:0] sync_data;
 
-wire busy = (busy_cnt != 7'd0) || pf_pend || (sync_i != 4'd0);
+wire busy = (busy_cnt != 7'd0) || pf_pend || (sync_i != 4'd0) || hold;
 wire ld   = (ld_cnt != 7'd0) || pf_pend;
 
 wire [7:0] wave_do =
@@ -117,8 +118,8 @@ always @(posedge clk) begin
     if (settle != 12'd0) settle <= settle - 12'd1;
 
     if (cen_master) begin
-        if (busy) busy_cnt <= busy_cnt - 7'd1;
-        if (ld)   ld_cnt   <= ld_cnt - 7'd1;
+        if (busy_cnt != 7'd0) busy_cnt <= busy_cnt - 7'd1;
+        if (ld_cnt != 7'd0)   ld_cnt   <= ld_cnt - 7'd1;
     end
 
     if (fm_stb) begin

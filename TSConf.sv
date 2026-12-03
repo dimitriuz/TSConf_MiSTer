@@ -290,11 +290,19 @@ hps_io #(.CONF_STR(CONF_STR), .VDNUM(2)) hps_io
 	.ioctl_wait(moon_ld_wait)
 );
 
-// MoonSound wave ROM (yrw801, 2 MB): boot2.rom, or the OSD file entry F2
-wire moon_rom_idx = (ioctl_index == 16'h0080) || (ioctl_index[5:0] == 6'd2);
-wire moon_ld_act  = ioctl_download && moon_rom_idx;
-wire moon_ld_wr   = moon_ld_act && ioctl_wr && (ioctl_addr[26:22] == 5'd0);
-wire moon_ld_wait;
+// MoonSound wave ROM (yrw801, 2 MB): boot2.rom, or the OSD file entry F2.
+// Loading it leaves the machine running (core_dl leaves it out of RESET).
+wire moon_ld_act, moon_ld_wr, moon_ld_wait, core_dl, moon_ovf;
+opl4_ioctl opl4_ioctl
+(
+	.ioctl_download(ioctl_download),
+	.ioctl_wr(ioctl_wr),
+	.ioctl_index(ioctl_index),
+	.ioctl_addr(ioctl_addr),
+	.ld_act(moon_ld_act),
+	.ld_wr(moon_ld_wr),
+	.core_dl(core_dl)
+);
 
 wire mouse_b0 = cfg_mouse_swap ? ps2_mouse[1] : ps2_mouse[0];
 wire mouse_b1 = cfg_mouse_swap ? ps2_mouse[0] : ps2_mouse[1];
@@ -475,7 +483,7 @@ tsconf tsconf
 	.SOUND_L(sound_l),
 	.SOUND_R(sound_r),
 
-	.RESET(RESET | status[0] | buttons[1] | reset_img | ioctl_download | nvram_update_active),
+	.RESET(RESET | status[0] | buttons[1] | reset_img | core_dl | nvram_update_active),
 	.RESET_OUT(reset_out),
 	.RTC(RTC),
 	.TAPE_IN(UART_RXD),
@@ -509,6 +517,7 @@ tsconf tsconf
 	.moon_ld_wr(moon_ld_wr),
 	.moon_ld_addr(ioctl_addr[21:0]),
 	.moon_ld_wait(moon_ld_wait),
+	.moon_ovf(moon_ovf),
 	.DDRAM_ADDR(DDRAM_ADDR),
 	.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
 	.DDRAM_BUSY(DDRAM_BUSY),
@@ -657,7 +666,8 @@ assign UART_TXD = (uart_mode == 3) ? midi_line :
 
 assign DDRAM_CLK      = clk_sys;   // the rest comes from tsconf's MoonSound
 
-assign LED_USER = sd_act_v | ioctl_download;
+// steadily lit: MoonSound dropped a write or a chip sample (until reset)
+assign LED_USER = sd_act_v | ioctl_download | moon_ovf;
 assign LED_DISK = {1'b1, sd_act_p};
 
 //////////////////   VIDEO   ///////////////////

@@ -6,8 +6,8 @@ VFLAGS := --cc --exe --build -Wall -Wno-UNUSED -Wno-DECLFILENAME -I$(RTL) -CFLAG
 PCM_SRC := $(RTL)/ps_opl4_pcm.sv $(RTL)/ps_snd_cen.sv
 PCM_DEP := $(PCM_SRC) $(RTL)/ps_opl4_rom.svh $(RTL)/opl4_map.svh
 
-.PHONY: test tb_opl4_pcm tb_opl4_ddr tb_opl4_bus tb_opl4_e2e clean
-test: tb_opl4_pcm tb_opl4_ddr tb_opl4_bus tb_opl4_e2e
+.PHONY: test tb_opl4_ioctl tb_opl4_pcm tb_opl4_ddr tb_opl4_bus tb_opl4_e2e clean
+test: tb_opl4_ioctl tb_opl4_pcm tb_opl4_ddr tb_opl4_bus tb_opl4_e2e
 
 tb_opl4_pcm: obj/pcm/Vps_opl4_pcm
 	./$< --vec vectors/opl4.vec
@@ -17,6 +17,13 @@ tb_opl4_pcm: obj/pcm/Vps_opl4_pcm
 obj/pcm/Vps_opl4_pcm: tb_opl4_pcm.cpp moon-synth.h $(PCM_DEP)
 	@mkdir -p obj
 	$(VERILATOR) $(VFLAGS) --Mdir obj/pcm --top-module ps_opl4_pcm $(PCM_SRC) $(abspath tb_opl4_pcm.cpp)
+
+tb_opl4_ioctl: obj/ioctl/Vopl4_ioctl
+	./$<
+
+obj/ioctl/Vopl4_ioctl: tb_opl4_ioctl.cpp $(RTL)/opl4_ioctl.sv
+	@mkdir -p obj
+	$(VERILATOR) $(VFLAGS) --Mdir obj/ioctl --top-module opl4_ioctl $(RTL)/opl4_ioctl.sv $(abspath tb_opl4_ioctl.cpp)
 
 tb_opl4_ddr: obj/ddr/Vopl4_ddr
 	./$<

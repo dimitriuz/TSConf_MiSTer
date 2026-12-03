@@ -39,6 +39,7 @@ module opl4 #(parameter [31:0] CLK_HZ = 32'd84000000) (
     output wire signed [15:0] smp_l,
     output wire signed [15:0] smp_r,
     output wire        smp_stb,
+    output wire        ovf,            // a write or chip sample was dropped
 
     output wire [28:0] DDRAM_ADDR,
     output wire [7:0]  DDRAM_BURSTCNT,
@@ -77,7 +78,12 @@ end
 // ---------------------------------------------------------------------------
 // RAM clear after reset and after switch-on
 // ---------------------------------------------------------------------------
-wire run = en && !reset;
+// the machine reset comes from an fclk register and fans out widely here:
+// register it first, and again after the logic below (timing)
+reg  reset_q = 1'b1;
+always @(posedge clk) reset_q <= reset;
+
+wire run = en && !reset_q;
 reg  run_d = 1'b0;
 reg  clr_start = 1'b0;
 wire clr_busy;
@@ -96,7 +102,8 @@ reg [10:0] hold_cnt = 11'h7FF;
 always @(posedge clk)
     if (hold) hold_cnt <= 11'h7FF;
     else if (hold_cnt != 11'd0) hold_cnt <= hold_cnt - 11'd1;
-wire eng_reset = hold || (hold_cnt != 11'd0);
+reg  eng_reset = 1'b1;
+always @(posedge clk) eng_reset <= hold || (hold_cnt != 11'd0);
 
 reg eng_reset_d = 1'b1;
 always @(posedge clk) eng_reset_d <= eng_reset;
@@ -112,7 +119,7 @@ wire [7:0]  rb_data;
 wire        new2;
 
 opl4_bus u_bus (
-    .clk(clk), .reset(reset || ld_act), .en(en),
+    .clk(clk), .reset(reset_q || ld_act), .en(en),
     .hold(eng_reset && en),
     .iorq(iorq), .rd_n(rd_n), .wr_n(wr_n), .a(a), .din(d_in),
     .dos_gate(dos_gate),
@@ -160,6 +167,10 @@ opl4_ddr u_ddr (
 assign smp_l   = eng_reset ? 16'sd0 : eng_l;
 assign smp_r   = eng_reset ? 16'sd0 : eng_r;
 assign smp_stb = eng_stb;
+// a register of clk: it leaves the core for the 50 MHz LED logic
+reg ovf_q = 1'b0;
+always @(posedge clk) ovf_q <= f_of && !eng_reset;
+assign ovf     = ovf_q;
 
 endmodule
 

@@ -100,13 +100,17 @@ OPL4 VGM playback, for example with the
   decoded and the core behaves as without the card.
 - **Wave ROM:** the 2 MB Yamaha `yrw801` instrument ROM is not included. Put it
   in `games/TSConf/boot2.rom` (loaded at core start), or load it with the OSD
-  entry "Load MoonSound ROM" (`.rom`/`.bin`). Loading resets the machine.
+  entry "Load MoonSound ROM" (`.rom`/`.bin`). The machine keeps running; the
+  wavetable is silent during the load, and a program has to set the card up
+  again (NEW2) afterwards.
 - **Without the ROM** the wavetable still works with samples that a program or
   VGM uploads into the card's 1 MB wave RAM; only the built-in instruments are
   silent.
 - The wave ROM and wave RAM live in the board's DDR3. The RAM is cleared after
   every reset and when the card is switched on.
 - `#7F` stays with the floppy controller while the TR-DOS ports are open.
+- A user LED that stays lit means the wavetable had to drop a register write
+  or a sample (the DDR3 memory was too slow). It clears on reset.
 
 ## PS/2 keyboard mapping
 

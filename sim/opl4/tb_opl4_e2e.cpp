@@ -150,6 +150,19 @@ int main(int argc, char** argv) {
     set_addr(0x000003); wreg(2, 0x11); chip_wait(); out(0x7E, 6); chip_wait();
     CHECK(in(0x7F) == (3 ^ 0xA5), "ROM forgotten by a reset");
 
+    // DDR3 stuck busy while the Z80 writes without polling: writes get
+    // dropped, and that must show until the next reset
+    CHECK(!top->ovf, "overflow flagged in normal use");
+    chip_wait(); new2();
+    set_addr(0x200000); wreg(2, 0x11); chip_wait(); out(0x7E, 6);
+    ddr.busy_left = 200000;
+    for (int i = 0; i < 300; i++) out(0x7F, i & 0xFF);
+    CHECK(top->ovf, "dropped writes not flagged");
+    idle(250000);
+    CHECK(top->ovf, "flag not sticky");
+    top->reset = 1; idle(50); top->reset = 0; idle(50);
+    CHECK(!top->ovf, "flag survives a reset");
+
     CHECK(ddr.errors == 0, "DDR protocol errors %lld", ddr.errors);
     std::printf("tb_opl4_e2e: %s (rate %.1f Hz)\n", fails ? "FAIL" : "PASS", hz);
     return fails ? 1 : 0;
